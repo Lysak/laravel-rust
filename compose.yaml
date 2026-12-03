@@ -1,0 +1,42 @@
+name: laravel-rust
+
+services:
+    postgres:
+        image: postgres:19-alpine
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_DB: laravel
+            POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+            - '127.0.0.1:${FORWARD_DB_PORT:-5432}:5432'
+        volumes:
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d laravel']
+            interval: 2s
+            timeout: 5s
+            retries: 15
+            start_period: 5s
+        restart: unless-stopped
+
+    caddy:
+        build: ./docker/caddy
+        image: laravel-rust-caddy
+        environment:
+            FORWARD_APP_PORT: ${FORWARD_APP_PORT:-12121}
+        ports:
+            - '127.0.0.1:${FORWARD_HTTPS_PORT:-12120}:443'
+        volumes:
+            - ./storage/certs:/certs
+            - '${FORWARD_MKCERT_CAROOT}:/root/.local/share/mkcert:ro'
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        healthcheck:
+            test: ['CMD-SHELL', 'test -f /certs/localhost.pem && test -f /certs/localhost-key.pem']
+            interval: 2s
+            timeout: 2s
+            retries: 15
+        restart: unless-stopped
+
+volumes:
+    pgdata:
